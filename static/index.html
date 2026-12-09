@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Audexa — Real-Time Multilingual Speech-to-Text</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">AU</div>
+        <div>
+          <h1>Audexa</h1>
+          <p class="subtitle">Real-Time Multilingual Speech-to-Text (Hindi + English)</p>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <span id="dbBadge" class="pill pill-neutral">DB: checking...</span>
+        <span id="wsBadge" class="pill pill-muted">WS: idle</span>
+        <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">API Docs</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <!-- KPI Strip -->
+    <section class="stats-grid" aria-label="Dashboard statistics">
+      <article class="stat-card">
+        <span class="stat-label">Total Sessions</span>
+        <strong id="statTotal" class="stat-value">0</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Total Words</span>
+        <strong id="statWords" class="stat-value">0</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Multilingual (HI+EN)</span>
+        <strong id="statMultilingual" class="stat-value">0</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Avg Confidence</span>
+        <strong id="statConfidence" class="stat-value">0%</strong>
+      </article>
+    </section>
+
+    <!-- Live Transcription Studio -->
+    <section class="card studio-card">
+      <div class="card-header">
+        <div>
+          <h2>Live Transcription Studio</h2>
+          <p class="muted">Speak naturally in Hindi, English, or Hinglish — segments stream in real time via WebSocket.</p>
+        </div>
+        <div class="live-metrics">
+          <span id="liveTimer" class="mono-badge">00:00</span>
+          <span id="liveWords" class="mono-badge">0 words</span>
+          <span id="liveLangBadge" class="pill pill-accent">Auto</span>
+        </div>
+      </div>
+
+      <div class="controls-grid">
+        <label class="field">
+          <span>Session Title</span>
+          <input id="sessionTitle" type="text" placeholder="e.g., Standup Meeting — Hinglish" maxlength="255" />
+        </label>
+
+        <label class="field">
+          <span>STT Engine</span>
+          <select id="engineSelect">
+            <option value="browser-web-speech">Browser Live Speech (en-IN / hi-IN)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Language Mode</span>
+          <select id="languageMode">
+            <option value="auto">Multilingual (Hindi + English)</option>
+            <option value="hi-IN">Hindi (हिन्दी)</option>
+            <option value="en-IN">English (India)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Tags</span>
+          <input id="sessionTags" type="text" placeholder="interview, demo, hinglish" maxlength="255" />
+        </label>
+
+        <label id="providerApiKeyField" class="field hidden">
+          <span id="providerApiKeyLabel">Provider API Key</span>
+          <input id="providerApiKey" type="password" placeholder="Paste the selected provider's API key" autocomplete="off" spellcheck="false" />
+          <small id="providerApiKeyHelp" class="muted">The key is only sent with transcription requests and is not saved.</small>
+        </label>
+      </div>
+
+      <div class="waveform-wrap">
+        <canvas id="waveformCanvas" width="900" height="68" aria-label="Live microphone waveform"></canvas>
+      </div>
+
+      <div class="studio-actions">
+        <div class="btn-group">
+          <button id="btnStart" class="btn btn-primary" type="button">Start Live Mic</button>
+          <button id="btnStopSave" class="btn btn-success" type="button" disabled>Stop &amp; Save</button>
+          <button id="btnClearLive" class="btn btn-ghost" type="button">Clear</button>
+        </div>
+        <div class="btn-group">
+          <label class="btn btn-secondary file-btn">
+            Upload Audio (.wav/.mp3/.webm)
+            <input id="audioFileInput" type="file" accept=".wav,.mp3,.webm,.ogg,.m4a,audio/*" hidden />
+          </label>
+          <button id="btnNewManual" class="btn btn-ghost" type="button">+ New Entry</button>
+        </div>
+      </div>
+
+      <div id="studioAlert" class="alert hidden" role="status"></div>
+
+      <div class="transcript-stage" aria-live="polite">
+        <div id="segmentsContainer" class="segments-list">
+          <p class="empty-hint">Click <strong>Start Live Mic</strong> and speak a sentence in Hindi, English, or mixed Hinglish (e.g., <em>"नमस्ते, today's sprint review काफी अच्छा रहा"</em>).</p>
+        </div>
+        <div id="interimLine" class="interim-line hidden"></div>
+      </div>
+
+      <details class="manual-append">
+        <summary>Fallback / Quick Manual Transcript Input (if microphone is unavailable)</summary>
+        <div class="manual-append-body">
+          <textarea id="quickText" rows="2" placeholder="Type or paste a multilingual sentence, e.g.: आज हम API testing और deployment check कर रहे हैं।"></textarea>
+          <button id="btnSaveQuick" class="btn btn-primary btn-sm" type="button">Save to History</button>
+        </div>
+      </details>
+    </section>
+
+    <!-- Transcription History CRUD Dashboard -->
+    <section class="card history-card">
+      <div class="card-header">
+        <div>
+          <h2>Transcription History Dashboard</h2>
+          <p class="muted">Full relational CRUD: inspect segments, edit transcripts, listen via TTS, export, or delete.</p>
+        </div>
+        <button id="btnRefresh" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+      </div>
+
+      <div class="filter-bar">
+        <input id="searchInput" type="search" placeholder="Search title, transcript text, or tags..." />
+        <select id="filterLanguage">
+          <option value="all">All Languages</option>
+          <option value="hi-en">Multilingual (HI + EN)</option>
+          <option value="hi">Hindi Only</option>
+          <option value="en">English Only</option>
+        </select>
+        <select id="filterStatus">
+          <option value="all">All Statuses</option>
+          <option value="completed">Completed</option>
+          <option value="archived">Archived</option>
+        </select>
+      </div>
+
+      <div id="historyList" class="history-list">
+        <p class="empty-hint">Loading transcriptions...</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- View / Edit Modal -->
+  <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">Transcription Details</h3>
+        <button id="btnCloseModal" class="btn btn-ghost btn-sm" type="button" aria-label="Close modal">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
+

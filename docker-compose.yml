@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: audexa
+      POSTGRES_PASSWORD: audexa_password
+      POSTGRES_DB: audexa
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U audexa"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      PORT: 8000
+      DATABASE_URL: postgresql://audexa:audexa_password@db:5432/audexa
+      STT_ENGINE: auto
+      WHISPER_MODEL_SIZE: small
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-whisper-large-v3-turbo}
+    ports:
+      - "8000:8000"
+
+volumes:
+  pg_data:
+
